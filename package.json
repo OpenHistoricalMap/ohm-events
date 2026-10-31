@@ -1,0 +1,30 @@
+{
+  "name": "@openhistoricalmap/events",
+  "version": "0.1.0",
+  "description": "Read and edit historical events (type=event relations) of an OpenHistoricalMap node, way or relation",
+  "type": "module",
+  "main": "dist/ohm-events.js",
+  "module": "dist/ohm-events.js",
+  "exports": {
+    ".": "./dist/ohm-events.js",
+    "./src": "./src/index.js"
+  },
+  "files": [
+    "dist",
+    "src"
+  ],
+  "scripts": {
+    "build": "esbuild src/index.js --bundle --format=esm --target=es2020 --outfile=dist/ohm-events.js",
+    "test": "node --test test/*.test.js",
+    "prepublishOnly": "npm test && npm run build",
+    "prepare": "npm run build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OpenHistoricalMap/ohm-events.git"
+  },
+  "license": "BSD-2-Clause",
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
