@@ -82,7 +82,7 @@ export function mountPanel(container, options) {
 
   function render() {
     const items = editor.timeline.map(renderItem);
-    section.replaceChildren(
+    section.replaceChildren(...[
       el("h4", { text: t("title") }),
       items.length
         ? el("ul", { class: "list-unstyled mb-2" }, items)
@@ -93,7 +93,7 @@ export function mountPanel(container, options) {
         onclick: () => openForm(null),
         text: `+ ${t("add")}`
       })
-    );
+    ].filter(Boolean));
   }
 
   function field(name, value) {

@@ -1,0 +1,10 @@
+# Extra compose file for osm-dev (github.com/Rub21/osm-dev) to test ohm-events
+# inside ohm-website without publishing the package:
+#   cd osm-dev
+#   make up BASE_REPO=/Users/rub21/apps/ohm/ohm-website EXTRA=$OHM_EVENTS/dev/compose.osm-dev.yaml
+# Paths are relative to the osm-dev folder. Set OHM_EVENTS_DIR if ohm-events lives somewhere else.
+services:
+  web:
+    volumes:
+      - ${OHM_EVENTS_DIR:-../../ohm/ohm-events}:/app/node_modules/@openhistoricalmap/events:ro
+      - ${OHM_EVENTS_DIR:-../../ohm/ohm-events}/dev:/ohm-events-dev:ro
