@@ -3,7 +3,7 @@ import { buildOsmChange } from "./osmchange.js";
 
 // Suggested values for event=*. Other lowercase values are also accepted.
 export const EVENT_TYPES = ["founding", "construction", "fire", "flood", "battle", "sack", "destruction", "restoration", "other"];
-export const EVENT_FIELDS = ["event", "name", "start_date", "end_date", "description", "wikidata", "source"];
+export const EVENT_FIELDS = ["event", "name", "start_date", "end_date", "description", "wikidata", "source", "source:name", "source:url", "source:date"];
 export const ELEMENT_TYPES = ["node", "way", "relation"];
 
 export class ValidationError extends Error {
@@ -97,7 +97,8 @@ export class EventsEditor {
     const tags = this.object?.tags ?? {};
     const items = [];
     for (const kind of ["start", "end"]) {
-      if (!tags[`${kind}_event`]) continue;
+      // Show the start and end of the object even without start_event / end_event
+      if (!tags[`${kind}_date`] && !tags[`${kind}_event`]) continue;
       items.push({
         kind,
         date: tags[`${kind}_date`],
@@ -146,8 +147,14 @@ export class EventsEditor {
       members: [{ type: this.element.type, ref: this.element.id, role: options.role ?? "" }]
     };
     this._entries.set(id, { original: null, current: relation, status: "created" });
-    if (options.startsObject) this.setObjectEvent("start", clean.start_date, clean.name, clean.wikidata);
-    if (options.endsObject) this.setObjectEvent("end", clean.end_date ?? clean.start_date, clean.name, clean.wikidata);
+    // Keep the date the object already has, only add the reason (start_event / end_event)
+    const objectTags = this._object?.current.tags ?? {};
+    if (options.startsObject) {
+      this.setObjectEvent("start", objectTags.start_date ?? clean.start_date, clean.name, clean.wikidata);
+    }
+    if (options.endsObject) {
+      this.setObjectEvent("end", objectTags.end_date ?? clean.end_date ?? clean.start_date, clean.name, clean.wikidata);
+    }
     return id;
   }
 

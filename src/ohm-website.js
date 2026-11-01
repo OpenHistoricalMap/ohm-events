@@ -1,5 +1,5 @@
 import { EventsEditor } from "./editor.js";
-import { mountPanel, timesliderDateClick } from "./ui.js";
+import { mountPanel } from "./ui.js";
 
 const HOST_CLASS = "ohm-events-host";
 
@@ -25,7 +25,6 @@ export async function mountOhmWebsite({ map, type, id, sidebar, locale, apiUrl =
     locale: locale ?? globalThis.OSM?.i18n?.locale ?? document.documentElement.lang,
     canEdit: Boolean(authorization),
     uploadOptions: { authorization, createdBy: "OHM events panel" },
-    onDateClick: timesliderDateClick(map),
     onChange: () => hideEventsFromPartOf(sidebar, editor.eventIds)
   });
   hideEventsFromPartOf(sidebar, editor.eventIds);

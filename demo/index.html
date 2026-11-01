@@ -74,6 +74,7 @@
     const $ = id => document.getElementById(id);
     let editor = null;
     let panel = null;
+    let lastComment = "";
 
     // Use the real API, fall back to bundled sample data when it is not reachable
     async function fetchWithFallback(url, init) {
@@ -106,7 +107,7 @@
         return;
       }
       $("osmchange").textContent = prettyXml(editor.toOsmChange("<id>"));
-      $("comment").textContent = `comment="${editor.defaultComment()}"`;
+      $("comment").textContent = `comment="${lastComment}"`;
     }
 
     function showObject() {
@@ -144,9 +145,8 @@
         locale: $("locale").value,
         canEdit: true,
         relationUrl: id => `https://www.openhistoricalmap.org/relation/${id}`,
-        onDateClick: date => { $("slider-date").textContent = toFullDate(date) ?? date; },
         // Dry run: keep the changes in the editor and show the osmChange
-        uploadFn: async () => ({ dryRun: true }),
+        uploadFn: async (_editor, opts) => { lastComment = opts.comment; return { dryRun: true }; },
         onChange: () => { showObject(); showChanges(); }
       });
       showChanges();

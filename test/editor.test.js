@@ -137,7 +137,7 @@ test("endsObject sets end_date and end_event on the object", async () => {
   ed.add({ event: "flood", name: "Great flood", start_date: "1900-06-01", wikidata: "Q42" }, { endsObject: true });
   const [object] = ed.changes().modify;
   assert.equal(object.type, "way");
-  assert.equal(object.tags.end_date, "1900-06-01");
+  assert.equal(object.tags.end_date, "1945-03-10"); // the object already had an end_date
   assert.equal(object.tags.end_event, "Great flood");
   assert.equal(object.tags["end_event:wikidata"], "Q42");
   const xml = ed.toOsmChange(7);
@@ -148,7 +148,7 @@ test("endsObject sets end_date and end_event on the object", async () => {
 test("startsObject uses the event start_date and revertAll undoes everything", async () => {
   const ed = await load();
   ed.add({ event: "founding", name: "Founded", start_date: "1830" }, { startsObject: true });
-  assert.equal(ed.object.tags.start_date, "1830");
+  assert.equal(ed.object.tags.start_date, "1832"); // the object already had a start_date
   assert.equal(ed.object.tags.start_event, "Founded");
   ed.revertAll();
   assert.equal(ed.hasChanges, false);
@@ -163,4 +163,23 @@ test("node osmChange keeps lat and lon", async () => {
   const ed = await EventsEditor.load({ type: "node", id: 9 }, { fetch });
   ed.add({ event: "fire", name: "Fire", start_date: "1900" }, { endsObject: true });
   assert.match(ed.toOsmChange(1), /<node id="9" changeset="1" version="2" lat="1.5" lon="-2.25">/);
+});
+
+test("objectEvents shows object dates without start_event or end_event", async () => {
+  const fetch = fakeFetch({
+    "GET /api/0.6/way/8.json": [200, { elements: [{ type: "way", id: 8, version: 1, nodes: [], tags: { start_date: "1900", end_date: "1950" } }] }],
+    "GET /api/0.6/way/8/relations.json": [200, { elements: [] }]
+  });
+  const ed = await EventsEditor.load({ type: "way", id: 8 }, { fetch });
+  assert.deepEqual(ed.objectEvents.map(e => [e.kind, e.date, e.text]), [["start", "1900", undefined], ["end", "1950", undefined]]);
+});
+
+test("startsObject uses the event date when the object has no start_date", async () => {
+  const fetch = fakeFetch({
+    "GET /api/0.6/way/8.json": [200, { elements: [{ type: "way", id: 8, version: 1, nodes: [], tags: {} }] }],
+    "GET /api/0.6/way/8/relations.json": [200, { elements: [] }]
+  });
+  const ed = await EventsEditor.load({ type: "way", id: 8 }, { fetch });
+  ed.add({ event: "founding", name: "Founded", start_date: "1830" }, { startsObject: true });
+  assert.equal(ed.object.tags.start_date, "1830");
 });
