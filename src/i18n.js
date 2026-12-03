@@ -22,6 +22,14 @@ export const translations = {
     remove: "Remove event",
     info_button: "info",
     close: "close",
+    join: {
+      title: "Add to an existing event",
+      loading: "Looking for events nearby…",
+      none: "No events nearby",
+      id_label: "Event relation ID",
+      id_placeholder: "e.g. 123 or relation/123",
+      add: "Add"
+    },
     starts_object: "This event started the feature",
     ends_object: "This event ended the feature",
     replaces: "Replaces: {value}",
@@ -75,7 +83,8 @@ export const translations = {
       description: "Short text about the event, saved as description=*.",
       source: "Where this information comes from, saved as source=*, source:name=*, source:url=* and source:date=*.",
       object: "Also change the start_date and start_event, or end_date and end_event, of this feature.",
-      changeset_comment: "Describe your change for other mappers. It is saved as comment=* on the changeset."
+      changeset_comment: "Describe your change for other mappers. It is saved as comment=* on the changeset.",
+      join_id: "Number of an event relation, for example from its page /relation/123. This feature is added as a member."
     },
     info: {
       title: "What is an event?",
@@ -88,6 +97,7 @@ export const translations = {
       invalid: "Use lowercase letters, numbers or _ (e.g. fire).",
       invalid_date: "Check the date. The year is required.",
       before_start: "End date is before the start date.",
+      not_event: "This relation does not exist or is not an event.",
       upload: "Could not save the event: {message}"
     },
     types: {
@@ -125,6 +135,14 @@ export const translations = {
     remove: "Quitar evento",
     info_button: "información",
     close: "cerrar",
+    join: {
+      title: "Agregar a un evento existente",
+      loading: "Buscando eventos cercanos…",
+      none: "No hay eventos cerca",
+      id_label: "ID de la relación del evento",
+      id_placeholder: "ej. 123 o relation/123",
+      add: "Agregar"
+    },
     starts_object: "Este evento creó el elemento",
     ends_object: "Este evento terminó el elemento",
     replaces: "Reemplaza: {value}",
@@ -178,7 +196,8 @@ export const translations = {
       description: "Texto corto sobre el evento, se guarda como description=*.",
       source: "De dónde viene esta información, se guarda como source=*, source:name=*, source:url=* y source:date=*.",
       object: "Cambia también start_date y start_event, o end_date y end_event, de este elemento.",
-      changeset_comment: "Describe tu cambio para otros mapeadores. Se guarda como comment=* en el conjunto de cambios."
+      changeset_comment: "Describe tu cambio para otros mapeadores. Se guarda como comment=* en el conjunto de cambios.",
+      join_id: "Número de una relación de evento, por ejemplo de su página /relation/123. Este elemento se agrega como miembro."
     },
     info: {
       title: "¿Qué es un evento?",
@@ -191,6 +210,7 @@ export const translations = {
       invalid: "Usa minúsculas, números o _ (ej. fire).",
       invalid_date: "Revisa la fecha. El año es obligatorio.",
       before_start: "La fecha de fin es anterior a la de inicio.",
+      not_event: "Esa relación no existe o no es un evento.",
       upload: "No se pudo guardar el evento: {message}"
     },
     types: {

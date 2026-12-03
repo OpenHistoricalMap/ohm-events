@@ -49,6 +49,36 @@ export function toFullDate(value) {
   return `${sign}${year}-${month}-${day}`;
 }
 
+// Form parts -> tag value. The year is a positive number plus an era,
+// like the OHM date field in iD: year N BCE is saved as -(N-1),
+// e.g. 500 BCE -> "-0499". Returns "" when all parts are empty and
+// null when the parts do not make a valid date.
+export function formatDate({ year = "", month = "", day = "", bce = false } = {}) {
+  [year, month, day] = [year, month, day].map(v => String(v ?? "").trim());
+  if (!year && !month && !day) return "";
+  if (!/^\d{1,4}$/.test(year) || (day && !month)) return null;
+  const y = parseInt(year, 10);
+  if (bce && y < 1) return null;
+  const tagYear = bce ? 1 - y : y;
+  let value = (tagYear < 0 ? "-" : "") + String(Math.abs(tagYear)).padStart(4, "0");
+  if (month) value += `-${month.padStart(2, "0")}`;
+  if (day) value += `-${day.padStart(2, "0")}`;
+  return isValidDate(value) ? value : null;
+}
+
+// Tag value -> form parts (the inverse of formatDate), or null if the value is not a valid date
+export function dateParts(value) {
+  const date = parseDate(value);
+  if (!date) return null;
+  const bce = date.year <= 0;
+  return {
+    year: String(bce ? 1 - date.year : date.year),
+    month: date.month ? String(date.month) : "",
+    day: date.day ? String(date.day) : "",
+    bce
+  };
+}
+
 function isLeapYear(year) {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }

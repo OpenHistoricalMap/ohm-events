@@ -183,3 +183,36 @@ test("startsObject uses the event date when the object has no start_date", async
   ed.add({ event: "founding", name: "Founded", start_date: "1830" }, { startsObject: true });
   assert.equal(ed.object.tags.start_date, "1830");
 });
+
+test("join adds the element to an existing event", async () => {
+  const ed = await load();
+  const other = {
+    type: "relation", id: 30, version: 2,
+    tags: { type: "event", event: "bombing", name: "Bombing", start_date: "1955-06-16" },
+    members: [{ type: "node", ref: 99, role: "" }]
+  };
+  ed.join(other);
+  const [modified] = ed.changes().modify;
+  assert.equal(modified.id, 30);
+  assert.equal(modified.version, 2);
+  assert.deepEqual(modified.members, [{ type: "node", ref: 99, role: "" }, { type: "way", ref: 5, role: "" }]);
+  assert.equal(ed.defaultComment(), "Add way 5 to event: Bombing");
+  assert.ok(ed.events.some(e => e.id === 30));
+  ed.revertAll();
+  assert.equal(ed.hasChanges, false);
+  assert.ok(!ed.events.some(e => e.id === 30));
+});
+
+test("nearbyEvents finds events around a node that it is not part of", async () => {
+  const fetch = fakeFetch({
+    "GET /api/0.6/node/9.json": [200, { elements: [{ type: "node", id: 9, version: 1, lat: 1, lon: 2, tags: {} }] }],
+    "GET /api/0.6/node/9/relations.json": [200, { elements: [] }],
+    "GET /api/0.6/map.json?bbox=1.998000,0.998000,2.002000,1.002000": [200, { elements: [
+      { type: "relation", id: 40, tags: { type: "event", name: "B", start_date: "1955" }, members: [] },
+      { type: "relation", id: 41, tags: { type: "multipolygon" }, members: [] },
+      { type: "relation", id: 42, tags: { type: "event", name: "A", start_date: "1810" }, members: [] }
+    ] }]
+  });
+  const ed = await EventsEditor.load({ type: "node", id: 9 }, { fetch });
+  assert.deepEqual((await ed.nearbyEvents()).map(r => r.id), [42, 40]);
+});

@@ -35,6 +35,29 @@ function toFullDate(value) {
   const day = String(date.day ?? 1).padStart(2, "0");
   return `${sign}${year}-${month}-${day}`;
 }
+function formatDate({ year = "", month = "", day = "", bce = false } = {}) {
+  [year, month, day] = [year, month, day].map((v) => String(v ?? "").trim());
+  if (!year && !month && !day) return "";
+  if (!/^\d{1,4}$/.test(year) || day && !month) return null;
+  const y = parseInt(year, 10);
+  if (bce && y < 1) return null;
+  const tagYear = bce ? 1 - y : y;
+  let value = (tagYear < 0 ? "-" : "") + String(Math.abs(tagYear)).padStart(4, "0");
+  if (month) value += `-${month.padStart(2, "0")}`;
+  if (day) value += `-${day.padStart(2, "0")}`;
+  return isValidDate(value) ? value : null;
+}
+function dateParts(value) {
+  const date = parseDate(value);
+  if (!date) return null;
+  const bce = date.year <= 0;
+  return {
+    year: String(bce ? 1 - date.year : date.year),
+    month: date.month ? String(date.month) : "",
+    day: date.day ? String(date.day) : "",
+    bce
+  };
+}
 function isLeapYear(year) {
   return year % 4 === 0 && year % 100 !== 0 || year % 400 === 0;
 }
@@ -232,6 +255,44 @@ var EventsEditor = class _EventsEditor {
     this._resetIfSame(entry);
     return entry.current;
   }
+  async _get(path) {
+    const response = await this.fetch(`${this.apiUrl}/${path}`, { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`Failed to load ${path}: HTTP ${response.status}`);
+    return response.json();
+  }
+  // Load one event relation by id, e.g. to join it
+  async loadEvent(id) {
+    const data = await this._get(`relation/${Number(id)}.json`);
+    const relation = data.elements?.[0];
+    if (relation?.tags?.type !== "event") throw new Error(`Relation ${id} is not an event`);
+    return relation;
+  }
+  // Events of the features around this element (about 200 m), which it is not part of yet
+  async nearbyEvents(radius = 2e-3) {
+    const { type, id } = this.element;
+    let points = [];
+    if (type === "node") points = [this.object];
+    else {
+      const full = await this._get(`${type}/${id}/full.json`);
+      points = (full.elements ?? []).filter((e) => e.type === "node");
+    }
+    points = points.filter((p) => p && p.lat !== void 0);
+    if (!points.length) return [];
+    const lats = points.map((p) => p.lat);
+    const lons = points.map((p) => p.lon);
+    const bbox = [Math.min(...lons) - radius, Math.min(...lats) - radius, Math.max(...lons) + radius, Math.max(...lats) + radius].map((v) => v.toFixed(6)).join(",");
+    const data = await this._get(`map.json?bbox=${bbox}`);
+    return (data.elements ?? []).filter((e) => e.type === "relation" && e.tags?.type === "event" && !this._entries.has(e.id)).sort((a, b) => compareDates(a.tags.start_date, b.tags.start_date));
+  }
+  // Add the element as a member of an existing event relation
+  join(relation, role = "") {
+    if (relation?.tags?.type !== "event") throw new Error("Not an event relation");
+    if (this._entries.has(relation.id)) return relation.id;
+    const current = clone(relation);
+    current.members = [...current.members ?? [], { type: this.element.type, ref: this.element.id, role }];
+    this._entries.set(relation.id, { original: clone(relation), current, status: "modified", joined: true });
+    return relation.id;
+  }
   // Remove the element from an event. If no other member is left the
   // event relation is deleted, otherwise only the membership is removed.
   remove(id) {
@@ -258,7 +319,7 @@ var EventsEditor = class _EventsEditor {
     }
     const entry = this._entries.get(Number(id));
     if (!entry) return;
-    if (entry.status === "created") this._entries.delete(Number(id));
+    if (entry.status === "created" || entry.joined) this._entries.delete(Number(id));
     else {
       entry.current = clone(entry.original);
       entry.status = "unchanged";
@@ -288,7 +349,10 @@ var EventsEditor = class _EventsEditor {
     const [created, modified, removed] = [relations(create), relations(modify), relations(remove)];
     if (created.length + modified.length + removed.length === 1) {
       if (created.length) return `Add event: ${created[0].tags.name}`;
-      if (modified.length) return `Update event: ${modified[0].tags.name}`;
+      if (modified.length) {
+        const joined = this._entries.get(modified[0].id)?.joined;
+        return `${joined ? `Add ${this.element.type} ${this.element.id} to event` : "Update event"}: ${modified[0].tags.name}`;
+      }
       return `Remove event: ${removed[0].tags.name}`;
     }
     return `Edit events of ${this.element.type} ${this.element.id}`;
@@ -381,6 +445,14 @@ var translations = {
     remove: "Remove event",
     info_button: "info",
     close: "close",
+    join: {
+      title: "Add to an existing event",
+      loading: "Looking for events nearby\u2026",
+      none: "No events nearby",
+      id_label: "Event relation ID",
+      id_placeholder: "e.g. 123 or relation/123",
+      add: "Add"
+    },
     starts_object: "This event started the feature",
     ends_object: "This event ended the feature",
     replaces: "Replaces: {value}",
@@ -434,7 +506,8 @@ var translations = {
       description: "Short text about the event, saved as description=*.",
       source: "Where this information comes from, saved as source=*, source:name=*, source:url=* and source:date=*.",
       object: "Also change the start_date and start_event, or end_date and end_event, of this feature.",
-      changeset_comment: "Describe your change for other mappers. It is saved as comment=* on the changeset."
+      changeset_comment: "Describe your change for other mappers. It is saved as comment=* on the changeset.",
+      join_id: "Number of an event relation, for example from its page /relation/123. This feature is added as a member."
     },
     info: {
       title: "What is an event?",
@@ -447,6 +520,7 @@ var translations = {
       invalid: "Use lowercase letters, numbers or _ (e.g. fire).",
       invalid_date: "Check the date. The year is required.",
       before_start: "End date is before the start date.",
+      not_event: "This relation does not exist or is not an event.",
       upload: "Could not save the event: {message}"
     },
     types: {
@@ -484,6 +558,14 @@ var translations = {
     remove: "Quitar evento",
     info_button: "informaci\xF3n",
     close: "cerrar",
+    join: {
+      title: "Agregar a un evento existente",
+      loading: "Buscando eventos cercanos\u2026",
+      none: "No hay eventos cerca",
+      id_label: "ID de la relaci\xF3n del evento",
+      id_placeholder: "ej. 123 o relation/123",
+      add: "Agregar"
+    },
     starts_object: "Este evento cre\xF3 el elemento",
     ends_object: "Este evento termin\xF3 el elemento",
     replaces: "Reemplaza: {value}",
@@ -537,7 +619,8 @@ var translations = {
       description: "Texto corto sobre el evento, se guarda como description=*.",
       source: "De d\xF3nde viene esta informaci\xF3n, se guarda como source=*, source:name=*, source:url=* y source:date=*.",
       object: "Cambia tambi\xE9n start_date y start_event, o end_date y end_event, de este elemento.",
-      changeset_comment: "Describe tu cambio para otros mapeadores. Se guarda como comment=* en el conjunto de cambios."
+      changeset_comment: "Describe tu cambio para otros mapeadores. Se guarda como comment=* en el conjunto de cambios.",
+      join_id: "N\xFAmero de una relaci\xF3n de evento, por ejemplo de su p\xE1gina /relation/123. Este elemento se agrega como miembro."
     },
     info: {
       title: "\xBFQu\xE9 es un evento?",
@@ -550,6 +633,7 @@ var translations = {
       invalid: "Usa min\xFAsculas, n\xFAmeros o _ (ej. fire).",
       invalid_date: "Revisa la fecha. El a\xF1o es obligatorio.",
       before_start: "La fecha de fin es anterior a la de inicio.",
+      not_event: "Esa relaci\xF3n no existe o no es un evento.",
       upload: "No se pudo guardar el evento: {message}"
     },
     types: {
@@ -611,6 +695,9 @@ var MODAL_CSS = `
 .ohm-events-modal .ideditor .inspector-body { height: auto; flex: 1 1 auto; overflow-y: auto; }
 .ohm-events-modal .ideditor .save-section { border-bottom: 0; border-top: 1px solid var(--border-color); padding: 10px 20px; }
 .ohm-events-modal .ideditor .field-warning { flex: 1 1 100%; margin-top: 0; border-radius: 0 0 4px 4px; }
+.ohm-events-modal .ideditor .ohm-join-empty { display: block; padding: 5px 10px; color: var(--passive-text-color); }
+.ohm-events-modal .ideditor .ohm-join-date { color: var(--passive-text-color); }
+.ohm-events-modal .ideditor .section-join-event .changeset-list { margin-bottom: 10px; }
 .ohm-events-modal .ideditor .ohm-replaces { display: block; color: var(--passive-text-color); font-weight: normal; }
 .ohm-events-modal .ideditor .header h2 { display: flex; align-items: center; gap: 8px; }
 .ohm-events-modal .ideditor .header .ohm-header-icon { width: 20px; height: 20px; fill: currentColor; }
@@ -983,8 +1070,53 @@ function mountPanel(container, options) {
         object?.node
       ])
     );
+    function joinSection() {
+      const list = el(
+        "ul",
+        { class: "changeset-list" },
+        el("li", {}, el("span", { class: "ohm-join-empty", text: t("join.loading") }))
+      );
+      const join = (relation) => goToUpload(() => editor.join(relation));
+      const item = (relation) => el("li", { class: "change-item" }, el("button", {
+        type: "button",
+        onclick: () => join(relation)
+      }, [
+        icon("fas-calendar-days", "pre-text"),
+        el("strong", { text: relation.tags.name ?? `#${relation.id}` }),
+        el("span", { class: "ohm-join-date", text: ` ${relation.tags.start_date ?? ""}` })
+      ]));
+      editor.nearbyEvents().then((relations) => list.replaceChildren(...relations.length ? relations.map(item) : [el("li", {}, el("span", { class: "ohm-join-empty", text: t("join.none") }))])).catch(() => list.replaceChildren(el("li", {}, el("span", { class: "ohm-join-empty", text: t("join.none") }))));
+      const idInput = el("input", { id: nextId(), type: "text", inputmode: "numeric", placeholder: t("join.id_placeholder"), autocomplete: "off" });
+      const addById = async () => {
+        showErrors({});
+        try {
+          join(await editor.loadEvent(idInput.value.replace(/\D/g, "")));
+        } catch (error) {
+          showErrors({ join_id: "not_event" });
+        }
+      };
+      idInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          addById();
+        }
+      });
+      const idField = formField("join_id", t("join.id_label"), el("div", { class: "form-field-input-wrap form-field-input-text" }, [
+        idInput,
+        el(
+          "button",
+          { type: "button", class: "form-field-button", title: t("join.add"), "aria-label": t("join.add"), onclick: addById },
+          icon("iD-icon-plus")
+        )
+      ]), idInput.id);
+      return disclosure("section-join-event", t("join.title"), [list, el("div", { class: "form-fields-container" }, idField)]);
+    }
     const formTitle = el("span", { class: "localized-text", text: event ? t("edit_title") : t("add_title") });
-    const formBody = el("div", { class: "inspector-body entity-editor" }, [presetReference, formError, fieldsSection]);
+    const formBody = el(
+      "div",
+      { class: "inspector-body entity-editor" },
+      [presetReference, formError, !event && joinSection(), fieldsSection]
+    );
     const formButtons = buttons([
       event ? el(
         "button",
@@ -1223,6 +1355,8 @@ export {
   buildChangeset,
   buildOsmChange,
   compareDates,
+  dateParts,
+  formatDate,
   hideEventsFromPartOf,
   isValidDate,
   mountOhmWebsite,

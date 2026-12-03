@@ -41,6 +41,9 @@ const MODAL_CSS = `
 .ohm-events-modal .ideditor .inspector-body { height: auto; flex: 1 1 auto; overflow-y: auto; }
 .ohm-events-modal .ideditor .save-section { border-bottom: 0; border-top: 1px solid var(--border-color); padding: 10px 20px; }
 .ohm-events-modal .ideditor .field-warning { flex: 1 1 100%; margin-top: 0; border-radius: 0 0 4px 4px; }
+.ohm-events-modal .ideditor .ohm-join-empty { display: block; padding: 5px 10px; color: var(--passive-text-color); }
+.ohm-events-modal .ideditor .ohm-join-date { color: var(--passive-text-color); }
+.ohm-events-modal .ideditor .section-join-event .changeset-list { margin-bottom: 10px; }
 .ohm-events-modal .ideditor .ohm-replaces { display: block; color: var(--passive-text-color); font-weight: normal; }
 .ohm-events-modal .ideditor .header h2 { display: flex; align-items: center; gap: 8px; }
 .ohm-events-modal .ideditor .header .ohm-header-icon { width: 20px; height: 20px; fill: currentColor; }
@@ -448,8 +451,47 @@ export function mountPanel(container, options) {
         object?.node
       ]));
 
+    // Join an existing event: events of the features around, or a relation id
+    function joinSection() {
+      const list = el("ul", { class: "changeset-list" },
+        el("li", {}, el("span", { class: "ohm-join-empty", text: t("join.loading") })));
+      const join = relation => goToUpload(() => editor.join(relation));
+      const item = relation => el("li", { class: "change-item" }, el("button", {
+        type: "button",
+        onclick: () => join(relation)
+      }, [
+        icon("fas-calendar-days", "pre-text"),
+        el("strong", { text: relation.tags.name ?? `#${relation.id}` }),
+        el("span", { class: "ohm-join-date", text: ` ${relation.tags.start_date ?? ""}` })
+      ]));
+      editor.nearbyEvents()
+        .then(relations => list.replaceChildren(...(relations.length
+          ? relations.map(item)
+          : [el("li", {}, el("span", { class: "ohm-join-empty", text: t("join.none") }))])))
+        .catch(() => list.replaceChildren(el("li", {}, el("span", { class: "ohm-join-empty", text: t("join.none") }))));
+
+      const idInput = el("input", { id: nextId(), type: "text", inputmode: "numeric", placeholder: t("join.id_placeholder"), autocomplete: "off" });
+      const addById = async () => {
+        showErrors({});
+        try {
+          join(await editor.loadEvent(idInput.value.replace(/\D/g, "")));
+        } catch (error) {
+          showErrors({ join_id: "not_event" });
+        }
+      };
+      idInput.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); addById(); } });
+      const idField = formField("join_id", t("join.id_label"), el("div", { class: "form-field-input-wrap form-field-input-text" }, [
+        idInput,
+        el("button", { type: "button", class: "form-field-button", title: t("join.add"), "aria-label": t("join.add"), onclick: addById },
+          icon("iD-icon-plus"))
+      ]), idInput.id);
+
+      return disclosure("section-join-event", t("join.title"), [list, el("div", { class: "form-fields-container" }, idField)]);
+    }
+
     const formTitle = el("span", { class: "localized-text", text: event ? t("edit_title") : t("add_title") });
-    const formBody = el("div", { class: "inspector-body entity-editor" }, [presetReference, formError, fieldsSection]);
+    const formBody = el("div", { class: "inspector-body entity-editor" },
+      [presetReference, formError, !event && joinSection(), fieldsSection]);
     const formButtons = buttons([
       event
         ? el("button", { type: "button", class: "secondary-action button", onclick: () => goToUpload(() => editor.remove(event.id)) },

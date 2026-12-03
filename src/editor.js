@@ -189,6 +189,51 @@ export class EventsEditor {
     return entry.current;
   }
 
+  async _get(path) {
+    const response = await this.fetch(`${this.apiUrl}/${path}`, { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`Failed to load ${path}: HTTP ${response.status}`);
+    return response.json();
+  }
+
+  // Load one event relation by id, e.g. to join it
+  async loadEvent(id) {
+    const data = await this._get(`relation/${Number(id)}.json`);
+    const relation = data.elements?.[0];
+    if (relation?.tags?.type !== "event") throw new Error(`Relation ${id} is not an event`);
+    return relation;
+  }
+
+  // Events of the features around this element (about 200 m), which it is not part of yet
+  async nearbyEvents(radius = 0.002) {
+    const { type, id } = this.element;
+    let points = [];
+    if (type === "node") points = [this.object];
+    else {
+      const full = await this._get(`${type}/${id}/full.json`);
+      points = (full.elements ?? []).filter(e => e.type === "node");
+    }
+    points = points.filter(p => p && p.lat !== undefined);
+    if (!points.length) return [];
+    const lats = points.map(p => p.lat);
+    const lons = points.map(p => p.lon);
+    const bbox = [Math.min(...lons) - radius, Math.min(...lats) - radius, Math.max(...lons) + radius, Math.max(...lats) + radius]
+      .map(v => v.toFixed(6)).join(",");
+    const data = await this._get(`map.json?bbox=${bbox}`);
+    return (data.elements ?? [])
+      .filter(e => e.type === "relation" && e.tags?.type === "event" && !this._entries.has(e.id))
+      .sort((a, b) => compareDates(a.tags.start_date, b.tags.start_date));
+  }
+
+  // Add the element as a member of an existing event relation
+  join(relation, role = "") {
+    if (relation?.tags?.type !== "event") throw new Error("Not an event relation");
+    if (this._entries.has(relation.id)) return relation.id;
+    const current = clone(relation);
+    current.members = [...(current.members ?? []), { type: this.element.type, ref: this.element.id, role }];
+    this._entries.set(relation.id, { original: clone(relation), current, status: "modified", joined: true });
+    return relation.id;
+  }
+
   // Remove the element from an event. If no other member is left the
   // event relation is deleted, otherwise only the membership is removed.
   remove(id) {
@@ -216,7 +261,7 @@ export class EventsEditor {
     }
     const entry = this._entries.get(Number(id));
     if (!entry) return;
-    if (entry.status === "created") this._entries.delete(Number(id));
+    if (entry.status === "created" || entry.joined) this._entries.delete(Number(id));
     else {
       entry.current = clone(entry.original);
       entry.status = "unchanged";
@@ -250,7 +295,10 @@ export class EventsEditor {
     const [created, modified, removed] = [relations(create), relations(modify), relations(remove)];
     if (created.length + modified.length + removed.length === 1) {
       if (created.length) return `Add event: ${created[0].tags.name}`;
-      if (modified.length) return `Update event: ${modified[0].tags.name}`;
+      if (modified.length) {
+        const joined = this._entries.get(modified[0].id)?.joined;
+        return `${joined ? `Add ${this.element.type} ${this.element.id} to event` : "Update event"}: ${modified[0].tags.name}`;
+      }
       return `Remove event: ${removed[0].tags.name}`;
     }
     return `Edit events of ${this.element.type} ${this.element.id}`;
